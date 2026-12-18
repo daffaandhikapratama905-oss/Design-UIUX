@@ -1,24 +1,40 @@
-import { parseLrc } from "./lrcParser";
-import type { LyricLine } from "../types/track";
+export interface LyricLine {
+  time: number;
+  text: string;
+}
+
+interface LyricaTimedLine {
+  text: string;
+  start_time: number;
+}
+
+interface LyricaResponse {
+  status: string;
+  data?: {
+    timed_lyrics?: LyricaTimedLine[];
+  };
+}
 
 export async function fetchSyncedLyrics(
   title: string,
-  artist: string
+  artist: string,
 ): Promise<LyricLine[]> {
-  const params = new URLSearchParams({ track_name: title, artist_name: artist });
-  const res = await fetch(`https://lrclib.net/api/get?${params.toString()}`);
-
-  if (!res.ok) return [];
-  const data = await res.json();
-
-  if (data.syncedLyrics) {
-    return parseLrc(data.syncedLyrics);
+  try {
+    const params = new URLSearchParams({
+      artist,
+      song: title,
+      timestamps: "true",
+    });
+    const response = await fetch(`http://127.0.0.1:9999/lyrics/?${params}`);
+    if (!response.ok) return [];
+    const payload = (await response.json()) as LyricaResponse;
+    const timedLyrics = payload.data?.timed_lyrics;
+    if (!Array.isArray(timedLyrics)) return [];
+    return timedLyrics.map((item) => ({
+      time: item.start_time / 1000,
+      text: item.text,
+    }));
+  } catch {
+    return [];
   }
-  if (data.plainLyrics) {
-    return data.plainLyrics
-      .split("\n")
-      .filter((l: string) => l.trim())
-      .map((text: string, idx: number) => ({ time: idx * 3, text: text.trim() }));
-  }
-  return [];
 }

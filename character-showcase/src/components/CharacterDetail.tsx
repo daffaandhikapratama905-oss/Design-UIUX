@@ -1,327 +1,249 @@
-import { useState, useEffect, useRef } from 'react';
-import { ArrowLeft, Shield, Zap, MapPin, ExternalLink, BookOpen, AtSign } from 'lucide-react';
-import type { CharacterItem, LocaleLang } from '../types/character';
-import { getCharacterVars } from '../utils/themeHelpers';
+import { useEffect, useState, type CSSProperties } from 'react';
+import type { CharacterItem, LanguageCode } from '../types/character';
+import '../styles/detail.css';
 
 interface CharacterDetailProps {
   character: CharacterItem;
-  activeTab: 'overview' | 'specs';
-  onChangeTab: (tab: 'overview' | 'specs') => void;
-  selectedLoadout: string;
-  onSelectLoadout: (id: string) => void;
-  onClose: () => void;
-  lang: LocaleLang;
+  language: LanguageCode;
+  onBack: () => void;
 }
 
-const MAL_URL = 'https://myanimelist.net/anime/64452/Koisuru_Otome_no_Tsukurikata';
-const AUTHOR_IG_URL = 'https://www.instagram.com/azusa_banjo?jplx=ZDNlZDc0MzIxNw==';
+type DetailTab = 'overview' | 'specs';
 
-export function CharacterDetail({
-  character,
-  activeTab,
-  onChangeTab,
-  selectedLoadout,
-  onSelectLoadout,
-  onClose,
-  lang,
-}: CharacterDetailProps) {
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const [parallax, setParallax] = useState({ x: 0, y: 0 });
-  const heroRef = useRef<HTMLDivElement>(null);
-
-  const loadouts = character.loadouts ?? [];
-  const currentLoadout =
-    loadouts.find((l) => l.id === selectedLoadout) ??
-    loadouts[0] ?? {
-      id: 'std',
-      label: 'Default',
-      detail: { en: 'Standard gear', id: 'Perlengkapan standar' },
-    };
-
-  const animeInfo = character.animeInfo ?? {
-    title: character.anime,
-    image: character.image,
-    synopsis: character.lore,
-    studio: 'Studio Archive',
-    genre: { en: character.category, id: character.category },
-    releaseYear: '2026',
-  };
-
-  const stats = character.stats ?? {
-    power: 'S-Rank',
-    agility: '90 / 100',
-    origin: 'Unknown',
-  };
-
-  const isSpecs = activeTab === 'specs';
-  const heroSrc = isSpecs ? animeInfo.image : character.image;
-  const heroAlt = isSpecs ? `${animeInfo.title} visual` : character.name;
-
-  useEffect(() => {
-    setImgLoaded(false);
-    setParallax({ x: 0, y: 0 });
-  }, [activeTab, character.id]);
-
-  useEffect(() => {
-    if (isSpecs) {
-      setParallax({ x: 0, y: 0 });
-      return;
-    }
-
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) return;
-
-    const handleOrientation = (e: DeviceOrientationEvent) => {
-      if (e.gamma == null || e.beta == null) return;
-      const clampedX = Math.max(-25, Math.min(25, e.gamma)) / 25;
-      const clampedY = Math.max(-25, Math.min(25, e.beta - 45)) / 25;
-      setParallax({ x: clampedX, y: clampedY });
-    };
-
-    const requestIosGyroIfNeeded = async () => {
-      const devOrientation = DeviceOrientationEvent as unknown as {
-        requestPermission?: () => Promise<'granted' | 'denied'>;
-      };
-      if (typeof devOrientation?.requestPermission === 'function') {
-        try {
-          const state = await devOrientation.requestPermission();
-          if (state === 'granted') {
-            window.addEventListener('deviceorientation', handleOrientation);
-          }
-        } catch {
-          // Ignore if permission denied or unsupported
-        }
-      } else {
-        window.addEventListener('deviceorientation', handleOrientation);
-      }
-    };
-
-    if (window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
-      void requestIosGyroIfNeeded();
-    }
-
-    return () => {
-      window.removeEventListener('deviceorientation', handleOrientation);
-    };
-  }, [isSpecs]);
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (isSpecs || e.pointerType !== 'mouse') return;
-    const rect = heroRef.current?.getBoundingClientRect();
-    if (!rect || rect.width === 0 || rect.height === 0) return;
-    const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    setParallax({ x: nx, y: ny });
-  };
-
-  const handlePointerLeave = () => {
-    if (!isSpecs) setParallax({ x: 0, y: 0 });
-  };
-
-  const parallaxStyle = !isSpecs
-    ? {
-        transform: `translate3d(${(parallax.x * 18).toFixed(1)}px, ${(parallax.y * 14).toFixed(1)}px, 0) rotateX(${(-parallax.y * 6).toFixed(1)}deg) rotateY(${(parallax.x * 8).toFixed(1)}deg) scale(1.06)`,
-      }
-    : undefined;
-
-  const t = {
-    back: lang === 'en' ? 'Back' : 'Kembali',
+const UI_COPY: Record<
+  LanguageCode,
+  {
+    back: string;
+    overview: string;
+    specs: string;
+    gender: string;
+    genresThemes: string;
+    creator: string;
+    publisher: string;
+    status: string;
+    source: string;
+    presetsTitle: string;
+    malReference: string;
+  }
+> = {
+  en: {
+    back: 'Back',
     overview: 'Overview',
     specs: 'Specs',
-    heroKickerChar: lang === 'en' ? 'ANIME CHARACTER' : 'KARAKTER ANIME',
-    heroKickerAnime: lang === 'en' ? 'ANIME ORIGIN VISUAL' : 'VISUAL ANIME ASAL',
-    characterPrefix: lang === 'en' ? 'Character' : 'Karakter',
-    lore: character.lore[lang],
-    role: character.role[lang],
-    loadoutDetail: currentLoadout.detail[lang],
-    synopsis: animeInfo.synopsis[lang],
-    genre: animeInfo.genre[lang],
-    presetLegend: lang === 'en' ? 'Equipment Preset' : 'Preset Perlengkapan',
-    sourceTag: lang === 'en' ? 'ANIME SOURCE & SPECS' : 'SUMBER ANIME & SPESIFIKASI',
-    animeTitle: lang === 'en' ? 'Anime Title' : 'Judul Anime',
-    genreYear: lang === 'en' ? 'Genre & Year' : 'Genre & Tahun',
-    studio: lang === 'en' ? 'Production / Studio' : 'Produksi / Studio',
-    combatRating: lang === 'en' ? 'Serialization' : 'Serialisasi',
-    mobilityIndex: lang === 'en' ? 'Magazine / Publisher' : 'Majalah / Penerbit',
-    origin: lang === 'en' ? 'Creator / IG' : 'Kreator / IG',
-    refBtn: lang === 'en' ? 'Reference' : 'Referensi',
-    igBtn: lang === 'en' ? 'Creator IG' : 'IG Komikus',
-  };
+    gender: 'Gender',
+    genresThemes: 'Genre & Themes',
+    creator: 'Creator',
+    publisher: 'Publisher',
+    status: 'Status',
+    source: 'Source',
+    presetsTitle: 'Styling & Look Preset',
+    malReference: 'MyAnimeList Entry',
+  },
+  id: {
+    back: 'Kembali',
+    overview: 'Overview',
+    specs: 'Specs',
+    gender: 'Gender',
+    genresThemes: 'Genre & Tema',
+    creator: 'Kreator',
+    publisher: 'Penerbit',
+    status: 'Status',
+    source: 'Sumber',
+    presetsTitle: 'Styling & Look Preset',
+    malReference: 'Halaman MyAnimeList',
+  },
+};
+
+export function CharacterDetail({ character, language, onBack }: CharacterDetailProps) {
+  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(
+    character.stylingPresets?.[0]?.id ?? ''
+  );
+
+  useEffect(() => {
+    setActiveTab('overview');
+    setSelectedPresetId(character.stylingPresets?.[0]?.id ?? '');
+  }, [character.id]);
+
+  const copy = UI_COPY[language];
+  const presets = character.stylingPresets ?? [];
+  const activePreset =
+    presets.find((preset) => preset.id === selectedPresetId) ?? presets[0];
+
+  const coverSrc = character.animeInfo?.image ?? character.animeImage ?? character.image;
+  const synopsisText =
+    character.animeInfo?.synopsis?.[language] ??
+    character.animeSynopsis ??
+    character.lore[language];
+
+  const combinedTags = [...(character.genres ?? []), ...(character.themes ?? [])];
 
   return (
-    <article
-      data-stage="detail"
-      data-tab={activeTab}
-      style={getCharacterVars(character)}
-      aria-label={`${character.name} details`}
+    <section
+      className="detail-viewport"
+      aria-label={character.name}
+      style={{ '--accent-color': character.stripAccentColor } as CSSProperties}
     >
-      <aside data-detail-hero>
-        <header data-hero-head-stack>
-          <div>
-            <small data-hero-sub>
-              {isSpecs ? `${t.genre}, ${animeInfo.releaseYear}` : t.role}
-            </small>  
-            <h1>{isSpecs ? animeInfo.title : character.name}</h1>
-          </div>
-
-          <nav data-detail-tabs aria-label="Character tabs">
-            <button
-              type="button"
-              data-active={!isSpecs}
-              onClick={() => onChangeTab('overview')}
-            >
-              {t.overview}
-            </button>
-            <button
-              type="button"
-              data-active={isSpecs}
-              onClick={() => onChangeTab('specs')}
-            >
-              {t.specs}
-            </button>
-          </nav>
-        </header>
+      {/* Left: Layered Editorial Stage */}
+      <div className="detail-stage">
+        <img
+          key={`backdrop-${character.id}`}
+          src={coverSrc}
+          alt=""
+          aria-hidden="true"
+          className="detail-stage-backdrop"
+        />
 
         <div
-          ref={heroRef}
-          data-parallax-stage
-          data-parallax={!isSpecs}
-          onPointerMove={handlePointerMove}
-          onPointerLeave={handlePointerLeave}
+          key={`${character.id}-${activeTab}`}
+          className={`detail-foreground-layer ${
+            activeTab === 'overview' ? 'is-overview' : 'is-specs'
+          }`}
         >
-          <figure data-hero-portrait key={activeTab} style={parallaxStyle}>
+          {activeTab === 'overview' ? (
             <img
-              src={heroSrc}
-              alt={heroAlt}
-              loading="eager"
-              style={{ display: imgLoaded ? 'block' : 'none' }}
-              onLoad={() => setImgLoaded(true)}
-              onError={() => setImgLoaded(false)}
+              src={character.image}
+              alt={character.name}
+              className="detail-character-render"
             />
-            {!imgLoaded && (
-              <figcaption data-placeholder="light">
-                <span>{isSpecs ? animeInfo.title : character.codeName}</span>
-                <small>
-                  {isSpecs ? `public${animeInfo.image}` : `public${character.image}`}
-                </small>
-              </figcaption>
-            )}
-          </figure>
+          ) : (
+            <img
+              src={coverSrc}
+              alt={character.anime}
+              className="detail-cover-render"
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Right: Editorial Info Column */}
+      <div className="detail-info" key={`info-${character.id}`}>
+        <div className="detail-controls-row reveal-line" style={{ '--stagger': 0 } as CSSProperties}>
+          <button type="button" className="detail-back-btn" onClick={onBack}>
+            <span aria-hidden="true">←</span>
+            <span>{copy.back}</span>
+          </button>
+
+          <div className="detail-tabs" role="tablist" aria-label="Character view mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'overview'}
+              className="detail-tab-btn"
+              onClick={() => setActiveTab('overview')}
+            >
+              {copy.overview}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'specs'}
+              className="detail-tab-btn"
+              onClick={() => setActiveTab('specs')}
+            >
+              {copy.specs}
+            </button>
+            <span
+              aria-hidden="true"
+              className={`detail-tab-glide ${activeTab === 'specs' ? 'is-specs' : ''}`}
+            />
+          </div>
         </div>
 
-        <footer data-hero-foot>
-          <div>
-            <p>{isSpecs ? `${t.characterPrefix}: ${character.name}` : character.anime}</p>
-            <small data-hero-sub>
-              {isSpecs ? `${t.genre} • ${animeInfo.releaseYear}` : t.role}
-            </small>
-          </div>
-        </footer>
-      </aside>
+        <h1 className="detail-name reveal-line" style={{ '--stagger': 1 } as CSSProperties}>
+          {character.name}
+        </h1>
 
-      <section data-detail-panel>
-        <button type="button" data-back-link onClick={onClose}>
-          <ArrowLeft size={16} strokeWidth={2.2} />
-          <span>{t.back}</span>
-        </button>
+        <div className="detail-tags-line reveal-line" style={{ '--stagger': 2 } as CSSProperties}>
+          <span>{character.gender[language]}</span>
+          {combinedTags.length > 0 && (
+            <>
+              <span className="detail-tag-dot" aria-hidden="true">•</span>
+              <span>{combinedTags.join(' · ')}</span>
+            </>
+          )}
+        </div>
 
-        {!isSpecs ? (
-          <>
-            <header data-panel-head>
-              <small data-panel-tag>
-                {character.anime}, {t.role}
-              </small>
-              <h2>{character.name}</h2>
-            </header>
+        <p className="detail-synopsis reveal-line" style={{ '--stagger': 3 } as CSSProperties}>
+          {activeTab === 'overview' ? character.lore[language] : synopsisText}
+        </p>
 
-            <section data-tab-body>
-              <p data-lore>{t.lore}</p>
-
-              <fieldset data-loadout-picker>
-                <legend>{t.presetLegend}</legend>
-                <menu>
-                  {loadouts.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        data-active={selectedLoadout === item.id}
-                        onClick={() => onSelectLoadout(item.id)}
-                      >
-                        {item.label}
-                      </button>
-                    </li>
-                  ))}
-                </menu>
-                <p data-loadout-desc>{t.loadoutDetail}</p>
-              </fieldset>
-            </section>
-          </>
-        ) : (
-          <>
-            <header data-panel-head>
-              <small data-panel-tag>{t.sourceTag}</small>
-              <h2>{animeInfo.title}</h2>
-            </header>
-
-            <section data-tab-body>
-              <p data-lore>{t.synopsis}</p>
-
-              <dl data-stats-list>
-                <dt>{t.animeTitle}</dt>
-                <dd>{animeInfo.title}</dd>
-
-                <dt>{t.genreYear}</dt>
-                <dd>
-                  {t.genre} ({animeInfo.releaseYear})
-                </dd>
-
-                <dt>{t.studio}</dt>
-                <dd>{animeInfo.studio}</dd>
-
-                <dt>
-                  <Zap size={15} /> {t.combatRating}
-                </dt>
-                <dd>{stats.power}</dd>
-
-                <dt>
-                  <Shield size={15} /> {t.mobilityIndex}
-                </dt>
-                <dd>{stats.agility}</dd>
-
-                <dt>
-                  <MapPin size={15} /> {t.origin}
-                </dt>
-                <dd>{stats.origin}</dd>
-              </dl>
-
-              {character.id === 'char-01' && (
-                <div data-action-row>
-                  <a
-                    href={MAL_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-ref-btn
-                  >
-                    <BookOpen size={15} strokeWidth={2.2} />
-                    <span>{t.refBtn}</span>
-                    <ExternalLink size={13} strokeWidth={2.2} />
-                  </a>
-                  <a
-                    href={AUTHOR_IG_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-ref-btn
-                  >
-                    <AtSign size={15} strokeWidth={2.2} />
-                    <span>{t.igBtn}</span>
-                    <ExternalLink size={13} strokeWidth={2.2} />
-                  </a>
-                </div>
+        <dl className="detail-meta-grid reveal-line" style={{ '--stagger': 4 } as CSSProperties}>
+          <div className="detail-meta-item">
+            <dt className="detail-meta-label">{copy.creator}</dt>
+            <dd className="detail-meta-value">
+              {character.creatorUrl ? (
+                <a
+                  href={character.creatorUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="magnetic-link"
+                >
+                  {character.creator}
+                </a>
+              ) : (
+                character.creator
               )}
-            </section>
-          </>
+            </dd>
+          </div>
+
+          <div className="detail-meta-item">
+            <dt className="detail-meta-label">{copy.publisher}</dt>
+            <dd className="detail-meta-value">{character.publisher}</dd>
+          </div>
+
+          {activeTab === 'specs' && (
+            <>
+              <div className="detail-meta-item">
+                <dt className="detail-meta-label">{copy.status}</dt>
+                <dd className="detail-meta-value">{character.status}</dd>
+              </div>
+
+              <div className="detail-meta-item">
+                <dt className="detail-meta-label">{copy.source}</dt>
+                <dd className="detail-meta-value">
+                  <a
+                    href={character.referenceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="magnetic-link"
+                  >
+                    {copy.malReference}
+                  </a>
+                </dd>
+              </div>
+            </>
+          )}
+        </dl>
+
+        {presets.length > 0 && (
+          <div
+            className="detail-presets-block reveal-line"
+            style={{ '--stagger': 5 } as CSSProperties}
+          >
+            <span className="detail-presets-title">{copy.presetsTitle}</span>
+            <div className="detail-preset-list" role="group" aria-label={copy.presetsTitle}>
+              {presets.map((preset) => {
+                const isSelected = preset.id === activePreset?.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    className="preset-pill-btn"
+                    onClick={() => setSelectedPresetId(preset.id)}
+                  >
+                    {preset.label[language]}
+                  </button>
+                );
+              })}
+            </div>
+            {activePreset && (
+              <p className="detail-preset-note">{activePreset.detail[language]}</p>
+            )}
+          </div>
         )}
-      </section>
-    </article>
+      </div>
+    </section>
   );
 }

@@ -19,6 +19,68 @@ import { fetchSyncedLyrics } from "./utils/lrclib";
 import type { Track } from "./types/track";
 
 const API_BASE = "http://127.0.0.1:8000/api";
+const DEFAULT_ACCENT = "#3f3f3c";
+const DEFAULT_ACCENT_SOFT = "#eaeae6";
+
+interface YouTubeTrackResponse {
+  id: string;
+  title: string;
+  artist: string;
+  duration: number;
+  coverUrl?: string;
+  audioUrl: string;
+}
+
+interface ParsedTrackMeta {
+  artist: string;
+  title: string;
+}
+
+function parseYouTubeMetadata(rawTitle: string, fallbackArtist: string): ParsedTrackMeta {
+  const withoutPipe = rawTitle.split("|")[0];
+  const cleaned = withoutPipe
+    .replace(/\(.*?\)|\[.*?\]/g, "")
+    .replace(/official\s*(music\s*)?video|lyric(s)?|audio|mv|cover/gi, "")
+    .trim();
+
+  if (!cleaned.includes(" - ")) {
+    return { artist: fallbackArtist, title: cleaned };
+  }
+
+  const [left, right] = cleaned.split(" - ").map((part) => part.trim());
+  // Jika judul YouTube formatnya "Judul - Artis" (contoh: "1000X - Ghea Indrawari")
+  return { artist: left, title: right };
+}
+
+
+function parseLocalFilename(filename: string): ParsedTrackMeta {
+  const cleanName = filename.replace(/\.[^/.]+$/, "");
+  if (!cleanName.includes(" - ")) {
+    return { artist: "Unknown Artist", title: cleanName };
+  }
+  const [artist, title] = cleanName.split(" - ").map((part) => part.trim());
+  return { artist, title };
+}
+
+async function requestYouTubeDownload(url: string): Promise<YouTubeTrackResponse> {
+  const response = await fetch(`${API_BASE}/yt`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ url }),
+  });
+  if (!response.ok) {
+    throw new Error(`API /yt failed with status ${response.status}`);
+  }
+  return response.json() as Promise<YouTubeTrackResponse>;
+}
+
+async function fetchAudioBlob(audioUrl: string): Promise<Blob> {
+  const response = await fetch(audioUrl);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch audio from ${audioUrl}`);
+  }
+  return response.blob();
+}
 
 export function App() {
   const { lang, t, toggleLang } = useLanguage();
@@ -33,9 +95,9 @@ export function App() {
 
   useEffect(() => {
     loadQueue()
-      .then((saved) => {
-        setTracks(saved);
-        if (saved.length > 0) setCurrentId(saved[0].id);
+      .then((savedTracks) => {
+        setTracks(savedTracks);
+        if (savedTracks.length > 0) setCurrentId(savedTracks[0].id);
       })
       .finally(() => {
         setIsBooting(false);
@@ -44,54 +106,67 @@ export function App() {
   }, []);
 
   const currentTrack = useMemo(
-    () => tracks.find((tr) => tr.id === currentId) ?? null,
+    () => tracks.find((track) => track.id === currentId) ?? null,
     [tracks, currentId],
   );
 
   useEffect(() => {
-    const color = currentTrack?.analysis?.primary_color ?? "#3f3f3c";
-    const accent = currentTrack?.analysis?.accent_color ?? "#eaeae6";
+    const color = currentTrack?.analysis?.primary_color ?? DEFAULT_ACCENT;
+    const accent = currentTrack?.analysis?.accent_color ?? DEFAULT_ACCENT_SOFT;
     document.documentElement.style.setProperty("--accent", color);
     document.documentElement.style.setProperty("--accent-soft", accent);
   }, [currentTrack]);
 
-  const handleNext = () => {
-    if (tracks.length === 0) return;
-    const idx = tracks.findIndex((tr) => tr.id === currentId);
-    setCurrentId(tracks[(idx + 1) % tracks.length].id);
+  const updateTrack = (trackId: string, patch: Partial<Track>): void => {
+    setTracks((previousTracks) => {
+      const nextTracks = previousTracks.map((track) =>
+        track.id === trackId ? { ...track, ...patch } : track,
+      );
+      saveQueue(nextTracks);
+      return nextTracks;
+    });
   };
 
-  const handlePrev = () => {
+  const attachSyncedLyrics = async (
+    trackId: string,
+    title: string,
+    artist: string,
+  ): Promise<void> => {
+    let lyrics = await fetchSyncedLyrics(title, artist);
+    if (!lyrics.length) {
+      lyrics = await fetchSyncedLyrics(artist, title);
+    }
+    if (!lyrics.length) return;
+    updateTrack(trackId, { lyrics });
+  };
+
+
+  const handleNext = (): void => {
     if (tracks.length === 0) return;
-    const idx = tracks.findIndex((tr) => tr.id === currentId);
-    setCurrentId(tracks[(idx - 1 + tracks.length) % tracks.length].id);
+    const currentIndex = tracks.findIndex((track) => track.id === currentId);
+    setCurrentId(tracks[(currentIndex + 1) % tracks.length].id);
+  };
+
+  const handlePrev = (): void => {
+    if (tracks.length === 0) return;
+    const currentIndex = tracks.findIndex((track) => track.id === currentId);
+    setCurrentId(tracks[(currentIndex - 1 + tracks.length) % tracks.length].id);
   };
 
   const player = useAudioPlayer(currentTrack, handleNext);
   const activeLyric = useLyricsSync(currentTrack?.lyrics, player.currentTime);
   useKeyboardShortcuts(player.togglePlay, handleNext, handlePrev);
 
-  const handleFiles = async (fileList: FileList) => {
+  const handleFiles = async (fileList: FileList): Promise<void> => {
     const files = Array.from(fileList);
-    const lrcFile = files.find((f) => f.name.toLowerCase().endsWith(".lrc"));
-    const audioFiles = files.filter((f) => f.type.startsWith("audio/"));
-
+    const lrcFile = files.find((file) => file.name.toLowerCase().endsWith(".lrc"));
     if (lrcFile && currentTrack) {
       const text = await lrcFile.text();
-      const parsed = parseLrc(text);
-      const updated = tracks.map((tr) =>
-        tr.id === currentTrack.id ? { ...tr, lyrics: parsed } : tr,
-      );
-      setTracks(updated);
-      saveQueue(updated);
+      updateTrack(currentTrack.id, { lyrics: parseLrc(text) });
     }
-
+    const audioFiles = files.filter((file) => file.type.startsWith("audio/"));
     for (const file of audioFiles) {
-      const cleanName = file.name.replace(/\.[^/.]+$/, "");
-      const [artist, title] = cleanName.includes(" - ")
-        ? cleanName.split(" - ").map((s) => s.trim())
-        : ["Unknown Artist", cleanName];
-
+      const { artist, title } = parseLocalFilename(file.name);
       const newTrack: Track = {
         id: crypto.randomUUID(),
         title,
@@ -100,97 +175,51 @@ export function App() {
         duration: 0,
         audioBlob: file,
       };
-
-      setTracks((prev) => {
-        const next = [...prev, newTrack];
-        saveQueue(next);
-        return next;
+      setTracks((previousTracks) => {
+        const nextTracks = [...previousTracks, newTrack];
+        saveQueue(nextTracks);
+        return nextTracks;
       });
       if (!currentId) setCurrentId(newTrack.id);
-
-      const fd = new FormData();
-      fd.append("audio", file);
-      fetch(`${API_BASE}/analyze`, { method: "POST", body: fd })
-        .then((r) => (r.ok ? r.json() : null))
+      const formData = new FormData();
+      formData.append("audio", file);
+      fetch(`${API_BASE}/analyze`, { method: "POST", body: formData })
+        .then((response) => (response.ok ? response.json() : null))
         .then((analysis) => {
-          if (!analysis) return;
-          setTracks((prev) => {
-            const next = prev.map((tr) =>
-              tr.id === newTrack.id ? { ...tr, analysis } : tr,
-            );
-            saveQueue(next);
-            return next;
-          });
+          if (analysis) updateTrack(newTrack.id, { analysis });
         })
         .catch(() => {});
-
-      fetchSyncedLyrics(title, artist).then((lyrics) => {
-        if (!lyrics.length) return;
-        setTracks((prev) => {
-          const next = prev.map((tr) =>
-            tr.id === newTrack.id ? { ...tr, lyrics } : tr,
-          );
-          saveQueue(next);
-          return next;
-        });
-      });
+      void attachSyncedLyrics(newTrack.id, title, artist);
     }
   };
 
-  const handleToggleTranslate = async () => {
+  const handleToggleTranslate = async (): Promise<void> => {
     const nextState = !showTranslate;
     setShowTranslate(nextState);
     if (!nextState || !currentTrack?.lyrics?.length) return;
     if (currentTrack.lyrics[0].translated) return;
-
-    const lines = currentTrack.lyrics.map((l) => l.text);
-    const res = await fetch(`${API_BASE}/translate`, {
+    const response = await fetch(`${API_BASE}/translate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lines, target_lang: "id" }),
+      body: JSON.stringify({
+        lines: currentTrack.lyrics.map((line) => line.text),
+        target_lang: "id",
+      }),
     });
-    if (!res.ok) return;
-    const { translated } = await res.json();
-    setTracks((prev) => {
-      const next = prev.map((tr) =>
-        tr.id === currentTrack.id
-          ? {
-              ...tr,
-              lyrics: tr.lyrics?.map((l, i) => ({
-                ...l,
-                translated: translated[i],
-              })),
-            }
-          : tr,
-      );
-      saveQueue(next);
-      return next;
-    });
+    if (!response.ok) return;
+    const { translated } = (await response.json()) as { translated: string[] };
+    const translatedLyrics = currentTrack.lyrics.map((line, index) => ({
+      ...line,
+      translated: translated[index],
+    }));
+    updateTrack(currentTrack.id, { lyrics: translatedLyrics });
   };
 
-  const handleYtUrl = async (url: string) => {
+  const handleYtUrl = async (url: string): Promise<void> => {
     try {
-      console.log("1. Mengirim URL ke backend:", url);
-      const res = await fetch(`${API_BASE}/yt`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-      if (!res.ok) {
-        console.error("API /yt error:", res.status, await res.text());
-        return;
-      }
-      const data = await res.json();
-      console.log("2. Data dari backend:", data);
-
-      const audioRes = await fetch(data.audioUrl);
-      if (!audioRes.ok) {
-        console.error("Gagal ambil MP3:", audioRes.status, data.audioUrl);
-        return;
-      }
-      const audioBlob = await audioRes.blob();
-      console.log("3. Blob siap:", audioBlob.size);
-
+      const data = await requestYouTubeDownload(url);
+      const audioBlob = await fetchAudioBlob(data.audioUrl);
+      const { artist, title } = parseYouTubeMetadata(data.title, data.artist);
       const newTrack: Track = {
         id: `${data.id}-${Date.now()}`,
         title: data.title,
@@ -200,23 +229,29 @@ export function App() {
         coverUrl: data.coverUrl,
         audioBlob,
       };
-
-      setTracks((prev) => {
-        const next = [...prev, newTrack];
-        saveQueue(next);
-        return next;
+      setTracks((previousTracks) => {
+        const nextTracks = [...previousTracks, newTrack];
+        saveQueue(nextTracks);
+        return nextTracks;
       });
       setCurrentId(newTrack.id);
-      console.log("4. Lagu masuk queue:", newTrack.title);
+      await attachSyncedLyrics(newTrack.id, title, artist);
     } catch (err) {
-      console.error("Error handleYtUrl:", err);
+      console.error("YouTube import failed:", err);
     }
   };
 
+  const handleRemoveTrack = (id: string): void => {
+    const nextTracks = tracks.filter((track) => track.id !== id);
+    setTracks(nextTracks);
+    saveQueue(nextTracks);
+    if (currentId === id) setCurrentId(nextTracks[0]?.id ?? null);
+  };
+
   const filteredTracks = tracks.filter(
-    (tr) =>
-      tr.title.toLowerCase().includes(search.toLowerCase()) ||
-      tr.artist.toLowerCase().includes(search.toLowerCase()),
+    (track) =>
+      track.title.toLowerCase().includes(search.toLowerCase()) ||
+      track.artist.toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -231,9 +266,7 @@ export function App() {
           display: "flex",
           flexDirection: "column",
           gap: "28px",
-          animation: !isBooting
-            ? "contentReveal 280ms var(--ease-out) both"
-            : "none",
+          animation: !isBooting ? "contentReveal 280ms var(--ease-out) both" : "none",
         }}
       >
         <TopBar
@@ -244,7 +277,6 @@ export function App() {
           onToggleLang={toggleLang}
           isOnline={isOnline}
         />
-
         <BentoGrid>
           <PlayerCard
             track={currentTrack}
@@ -256,7 +288,6 @@ export function App() {
             onPrev={handlePrev}
             onSeek={player.seek}
           />
-
           <LyricsPanel
             track={currentTrack}
             title={t.lyricsTitle}
@@ -267,28 +298,20 @@ export function App() {
             onToggleTranslate={handleToggleTranslate}
             translateLabel={showTranslate ? t.translateOn : t.translateOff}
           />
-
           <QueueList
             title={t.queueTitle}
             tracks={filteredTracks}
             currentId={currentId ?? undefined}
             emptyText={t.emptyQueue}
             onSelect={setCurrentId}
-            onRemove={(id) => {
-              const next = tracks.filter((tr) => tr.id !== id);
-              setTracks(next);
-              saveQueue(next);
-              if (currentId === id) setCurrentId(next[0]?.id ?? null);
-            }}
+            onRemove={handleRemoveTrack}
           />
         </BentoGrid>
-
         <SearchBar
           value={search}
           placeholder={t.searchPlaceholder}
           onChange={setSearch}
         />
-
         <DropzoneModal
           open={modalOpen}
           title={t.dropTitle}
@@ -297,7 +320,6 @@ export function App() {
           onFiles={handleFiles}
           onYtUrl={handleYtUrl}
         />
-
         <NetworkBanner isOnline={isOnline} justReconnected={justReconnected} />
       </div>
     </>

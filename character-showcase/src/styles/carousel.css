@@ -1,0 +1,228 @@
+/* Carousel Stage — Tanpa Card & Menyatu dengan Kanvas */
+section[data-stage="carousel"] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  touch-action: pan-y;
+}
+
+header[data-stage-head] h1 {
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+
+div[data-track-viewport] {
+  position: relative;
+  overflow: hidden;
+  padding: 2.5rem 1rem 0;
+}
+
+ol[data-track] {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(1rem, 2.5vw, 2.25rem);
+  list-style: none;
+  transform: translate3d(
+    calc(var(--track-offset-x, 0px) + var(--drag-offset-x, 0px)),
+    0,
+    0
+  );
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+ol[data-track][data-dragging="true"] {
+  transition: none;
+}
+
+li[data-slice] {
+  flex: 0 0 clamp(240px, 23vw, 290px);
+  position: relative;
+  min-height: 410px;
+  padding: 1.5rem 1.35rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  overflow: visible;
+  user-select: none;
+}
+
+/* Backdrop melengkung di atas (hanya muncul saat active/hover) */
+div[data-slice-backdrop] {
+  position: absolute;
+  inset: 0;
+  background: var(--char-theme, var(--text-primary));
+  border-radius: 22px 22px 0 0;
+  opacity: 0;
+  transform: translateY(18px);
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    opacity var(--dur-morph, 380ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--dur-morph, 380ms) cubic-bezier(0.22, 1, 0.36, 1),
+    background-color var(--dur-hover, 220ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+li[data-slice][data-active="true"] div[data-slice-backdrop] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+header[data-slice-top],
+footer[data-slice-bottom] {
+  position: relative;
+  z-index: 2;
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity var(--dur-hover, 220ms) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--dur-hover, 220ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+li[data-slice][data-active="true"] header[data-slice-top],
+li[data-slice][data-active="true"] footer[data-slice-bottom] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+header[data-slice-top] h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+figure[data-portrait] {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  margin: 0 -1.25rem;
+}
+
+figure[data-portrait] img {
+  max-height: 270px;
+  max-width: 112%;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+li[data-slice][data-active="true"] figure[data-portrait] img {
+  transform: translateY(-6px);
+}
+
+figcaption[data-placeholder] {
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+li[data-slice][data-active="true"] figcaption[data-placeholder] {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+footer[data-slice-bottom] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: #ffffff;
+}
+
+footer[data-slice-bottom] small {
+  display: block;
+  font-size: 0.72rem;
+  opacity: 0.75;
+  margin-bottom: 0.15rem;
+}
+
+footer[data-slice-bottom] p {
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+button[data-plus-btn] {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 10px;
+  border: none;
+  background: var(--char-accent, var(--accent-color));
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button[data-plus-btn]:active {
+  transform: scale(0.95);
+}
+
+/* Tombol Navigasi Bawah (< >) — Datar dengan Garis Tepi Tipis + Magnetic Hover + Tactile Press */
+nav[data-carousel-controls] {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+
+button[data-arrow-btn] {
+  width: 2.45rem;
+  height: 2.45rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: transparent;
+  color: var(--text-primary);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button[data-arrow-btn]:hover:not(:disabled) {
+    border-color: var(--text-primary);
+    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  }
+}
+
+button[data-arrow-btn]:active:not(:disabled) {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0) scale(0.95);
+}
+
+button[data-arrow-btn]:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ol[data-track],
+  div[data-slice-backdrop],
+  header[data-slice-top],
+  footer[data-slice-bottom],
+  figure[data-portrait] img,
+  button[data-plus-btn],
+  button[data-arrow-btn] {
+    transition: none;
+  }
+}
