@@ -1,55 +1,35 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { DUMMY_CHARACTERS } from '../data/dummyCharacters';
-import type { CharacterCategory } from '../types/character';
+import type { CharacterItem, CharacterThemeId } from '../types/character';
+import { applyTheme } from '../utils/themeHelpers';
 
-export function useCharacterState() {
-  const [category, setCategory] = useState<CharacterCategory>('All');
-  const [activeId, setActiveId] = useState<string>(DUMMY_CHARACTERS[0].id);
-  const [inspectedId, setInspectedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'specs'>('overview');
-  const [selectedLoadout, setSelectedLoadout] = useState<string>('std');
+interface UseCharacterStateResult {
+  characters: CharacterItem[];
+  activeIndex: number;
+  activeCharacter: CharacterItem;
+  activeThemeId: CharacterThemeId;
+  selectCharacter: (index: number) => void;
+}
 
-  const filteredCharacters = useMemo(() => {
-    if (category === 'All') return DUMMY_CHARACTERS;
-    return DUMMY_CHARACTERS.filter((c) => c.category === category);
-  }, [category]);
+export function useCharacterState(): UseCharacterStateResult {
+  const [activeIndex, setActiveIndex] = useState<number>(0);
+  const activeCharacter = DUMMY_CHARACTERS[activeIndex] ?? DUMMY_CHARACTERS[0];
+  const activeThemeId: CharacterThemeId = activeCharacter?.themeId ?? 'default';
 
-  const activeCharacter = useMemo(
-    () =>
-      filteredCharacters.find((c) => c.id === activeId) ??
-      filteredCharacters[0] ??
-      DUMMY_CHARACTERS[0],
-    [filteredCharacters, activeId]
-  );
+  useEffect(() => {
+    applyTheme(activeThemeId);
+  }, [activeThemeId]);
 
-  const inspectedCharacter = useMemo(
-    () => DUMMY_CHARACTERS.find((c) => c.id === inspectedId) ?? null,
-    [inspectedId]
-  );
-
-  const openInspect = (id: string) => {
-    setActiveId(id);
-    setInspectedId(id);
-    setActiveTab('overview');
-    setSelectedLoadout('std');
-  };
-
-  const closeInspect = () => {
-    setInspectedId(null);
-  };
+  function selectCharacter(index: number): void {
+    if (index < 0 || index >= DUMMY_CHARACTERS.length) return;
+    setActiveIndex(index);
+  }
 
   return {
-    category,
-    setCategory,
-    filteredCharacters,
+    characters: DUMMY_CHARACTERS,
+    activeIndex,
     activeCharacter,
-    setActiveId,
-    inspectedCharacter,
-    openInspect,
-    closeInspect,
-    activeTab,
-    setActiveTab,
-    selectedLoadout,
-    setSelectedLoadout,
+    activeThemeId,
+    selectCharacter,
   };
 }

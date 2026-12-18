@@ -33,21 +33,25 @@ def health_check():
 @app.post("/api/yt")
 async def download_from_yt(req: YtRequest):
     opts = {
-        "format": "bestaudio/best",
+        "format": "bestaudio[ext=m4a]/bestaudio/best",
         "outtmpl": "downloads/%(id)s.%(ext)s",
-        "postprocessors": [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3"}],
         "quiet": True,
+        "js_runtimes": {"node": {}}, 
     }
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(req.url, download=True)
+            ext = info.get("ext", "m4a")
+            filename = f"{info['id']}.{ext}"
+            if not os.path.exists(os.path.join("downloads", filename)):
+                raise HTTPException(status_code=500, detail="File gagal tersimpan di downloads/")
             return {
                 "id": info["id"],
                 "title": info.get("title", "Unknown"),
                 "artist": info.get("uploader", "Unknown Artist"),
                 "duration": info.get("duration", 0),
                 "coverUrl": info.get("thumbnail"),
-                "audioUrl": f"http://127.0.0.1:8000/downloads/{info['id']}.mp3",
+                "audioUrl": f"http://127.0.0.1:8000/downloads/{filename}",
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

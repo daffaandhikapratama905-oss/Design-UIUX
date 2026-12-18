@@ -1,0 +1,14 @@
+/* Pusat Palet Warna CSS */
+:root {
+  --bg-canvas: #F8F7FF;
+  --text-primary: #27187F;
+  --accent-color: #27187F;
+  --border-hairline: rgba(39, 24, 127, 0.15);
+}
+
+[data-theme="hiura"] {
+  --bg-canvas: #171215;
+  --text-primary: #F8EFF2;
+  --accent-color: #E888A1;
+  --border-hairline: rgba(248, 239, 242, 0.12);
+}

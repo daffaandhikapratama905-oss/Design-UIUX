@@ -5,3 +5,4 @@ server/venv/
 server/downloads/
 server/__pycache__/
 .env
+Lyrica/

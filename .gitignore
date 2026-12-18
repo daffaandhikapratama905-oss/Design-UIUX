@@ -2,3 +2,9 @@ node_modules/
 dist/
 .env
 .DS_Store
+client/node_modules/
+client/dist/
+server/venv/
+server/downloads/
+server/__pycache__/
+Lyrica/
