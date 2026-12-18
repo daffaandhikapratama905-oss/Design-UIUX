@@ -1,0 +1,30 @@
+:root {
+  --surface: #f7f7f6;
+  --ink: #1a1a19;
+  --muted: #6b6b68;
+  --line: #e4e4e1;
+  --accent: #3f3f3c;
+  --accent-soft: #eaeae6;
+  --ease-out: cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: system-ui, sans-serif;
+  overflow-x: hidden;
+}
+
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+}

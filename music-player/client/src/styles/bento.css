@@ -1,0 +1,18 @@
+.bento-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-soft);
+  border-radius: 1.5rem;
+  transition: border-color 0.7s ease, background-color 0.7s ease, box-shadow 0.3s ease;
+}
+
+.bento-card:hover {
+  box-shadow: 0 8px 24px -10px rgba(74, 59, 71, 0.08);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
