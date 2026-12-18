@@ -1,0 +1,36 @@
+export const translations = {
+  id: {
+    appTitle: "Music Player",
+    searchPlaceholder: "Cari lagu di antrean...",
+    addMusic: "Tambah Lagu",
+    dropTitle: "Seret & lepas lagu di sini",
+    dropSub: "Mendukung .mp3, .wav, .flac & .lrc manual",
+    lyricsTitle: "Lirik",
+    noLyrics: "Lirik belum tersedia. Drop file .lrc atau putar lagu lain.",
+    queueTitle: "Antrean",
+    emptyQueue: "Antrean masih kosong.",
+    analyzing: "Menganalisis mood...",
+    bpmLabel: "BPM",
+    moodLabel: "Mood",
+    translateOn: "Terjemahan ID: Aktif",
+    translateOff: "Terjemahan ID: Mati",
+  },
+  en: {
+    appTitle: "Music Player",
+    searchPlaceholder: "Search queue...",
+    addMusic: "Add Music",
+    dropTitle: "Drag & drop music here",
+    dropSub: "Supports .mp3, .wav, .flac & manual .lrc",
+    lyricsTitle: "Lyrics",
+    noLyrics: "Lyrics not available. Drop an .lrc file or play another track.",
+    queueTitle: "Queue",
+    emptyQueue: "Queue is empty.",
+    analyzing: "Analyzing mood...",
+    bpmLabel: "BPM",
+    moodLabel: "Mood",
+    translateOn: "ID Translate: On",
+    translateOff: "ID Translate: Off",
+  },
+} as const;
+
+export type Language = keyof typeof translations;
